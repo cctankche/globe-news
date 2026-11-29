@@ -1,0 +1,51 @@
+name: 更新 GDELT 全球事件
+
+# 定时抓取最新事件并写回 events.json。
+# Cloudflare Pages 连接本仓库后，检测到 events.json 变化会自动重新部署，
+# 因此本工作流只负责更新数据文件，不需要也不应该触发 Pages 之外的任何东西。
+
+on:
+  # 每 30 分钟运行一次（UTC）。GDELT 15 分钟更新 + 20 分钟发布延迟，
+  # 脚本每次回看 8 个槽（2 小时）做去重合并，足以容忍 GitHub 定时高峰延迟/漏跑。
+  schedule:
+    - cron: '*/30 * * * *'
+  # 允许在 Actions 页面手动点“Run workflow”立即抓取
+  workflow_dispatch:
+
+# 避免上一次还没跑完就触发下一次
+concurrency:
+  group: update-events
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # 允许把生成的 events.json 提交回仓库
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 抓取并合并 GDELT 事件
+        run: python3 scripts/fetch_events.py --slots 8 --max 8000
+
+      - name: 提交 events.json（有变化才提交）
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add events.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: 更新全球事件数据 [skip ci]"
+            git push
+            echo "✅ events.json 已更新并推送，Cloudflare Pages 将自动重新部署"
+          else
+            echo "⏸️ 数据无变化，跳过提交"
+          fi

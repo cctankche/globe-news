@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>随机地球 · 每日国际新闻</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#04070f;
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; color:#e8eef7; }
+  #globe { position:absolute; inset:0; }
+  .hud { position:absolute; top:0; left:0; right:0; padding:14px 18px;
+    display:flex; justify-content:space-between; align-items:flex-start; pointer-events:none; z-index:10; }
+  .brand { font-size:18px; font-weight:700; letter-spacing:1px;
+    text-shadow:0 0 12px rgba(90,160,255,.6); }
+  .brand small { display:block; font-size:11px; font-weight:400; color:#8fa8c7; margin-top:3px; }
+  #status { font-size:11px; color:#7d93b3; text-align:right; line-height:1.6; }
+  #status b { color:#4da3ff; }
+  .panel { position:absolute; top:70px; right:18px; width:min(400px, calc(100vw - 36px));
+    max-height:calc(100vh - 170px); overflow-y:auto; z-index:10;
+    background:rgba(10,18,34,.82); backdrop-filter:blur(12px);
+    border:1px solid rgba(90,150,255,.25); border-radius:14px; padding:18px;
+    box-shadow:0 8px 40px rgba(0,0,0,.5); display:none; }
+  .panel.show { display:block; }
+  .panel h2 { font-size:20px; margin-bottom:2px; }
+  .panel .sub { font-size:12px; color:#8fa8c7; margin-bottom:10px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .chip { font-size:11px; padding:3px 10px; border-radius:20px;
+    background:rgba(77,163,255,.15); border:1px solid rgba(77,163,255,.35); color:#9cc8ff; }
+  .chip.neg { background:rgba(255,80,80,.12); border-color:rgba(255,80,80,.4); color:#ff9c9c; }
+  .chip.pos { background:rgba(80,220,140,.12); border-color:rgba(80,220,140,.4); color:#8fe6b4; }
+  .news { border-top:1px solid rgba(120,160,220,.15); }
+  .news a { display:block; padding:11px 2px; text-decoration:none; color:#dbe7f5;
+    border-bottom:1px solid rgba(120,160,220,.1); transition:background .15s; }
+  .news a:hover { background:rgba(77,163,255,.08); }
+  .news .t { font-size:13px; line-height:1.5; }
+  .news .m { font-size:11px; color:#7d93b3; margin-top:4px; display:flex; gap:10px; flex-wrap:wrap; }
+  .news .m .dom { color:#4da3ff; }
+  .empty { padding:20px 4px; font-size:13px; color:#7d93b3; text-align:center; }
+  .controls { position:absolute; bottom:26px; left:50%; transform:translateX(-50%);
+    z-index:10; display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #spin { pointer-events:auto; cursor:pointer; border:none; outline:none;
+    font-size:16px; font-weight:700; letter-spacing:2px; color:#fff;
+    padding:15px 44px; border-radius:50px;
+    background:linear-gradient(135deg,#1a6dff,#5a2fff);
+    box-shadow:0 4px 30px rgba(60,110,255,.45); transition:transform .15s, box-shadow .15s; }
+  #spin:hover { transform:translateY(-2px); box-shadow:0 8px 40px rgba(60,110,255,.6); }
+  #spin:active { transform:translateY(1px); }
+  #spin:disabled { opacity:.5; cursor:wait; }
+  .hint { font-size:11px; color:#6d84a5; }
+  #loader { position:absolute; inset:0; display:flex; flex-direction:column; gap:14px;
+    align-items:center; justify-content:center; z-index:20; background:#04070f;
+    transition:opacity .6s; }
+  #loader.hide { opacity:0; pointer-events:none; }
+  .ring { width:44px; height:44px; border-radius:50%; border:3px solid rgba(90,150,255,.2);
+    border-top-color:#4da3ff; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #loader .txt { font-size:13px; color:#8fa8c7; }
+  ::-webkit-scrollbar { width:5px; } ::-webkit-scrollbar-thumb { background:rgba(90,150,255,.3); border-radius:3px; }
+</style>
+</head>
+<body>
+<div id="globe"></div>
+
+<div class="hud">
+  <div class="brand">🌍 随机地球<small>每日国际新闻 · 随机降落一个坐标，读当地正在发生的事</small></div>
+  <div style="text-align:right">
+    <div id="status"></div>
+    <button id="dailyBtn" style="display:none;pointer-events:auto;cursor:pointer;margin-top:6px;
+      border:1px solid rgba(255,200,80,.5);background:rgba(255,200,80,.12);color:#ffd98a;
+      font-size:12px;padding:5px 14px;border-radius:20px;">⭐ 今日坐标</button>
+  </div>
+</div>
+
+<div class="panel" id="panel">
+  <h2 id="place">—</h2>
+  <div class="sub" id="sub">—</div>
+  <div class="chips" id="chips"></div>
+  <div class="news" id="news"></div>
+</div>
+
+<div class="controls">
+  <button id="spin">🎲 随机降落</button>
+  <div class="hint">数据源 GDELT 全球新闻库 · 每 30 分钟更新 · 点击光点也可手动探索</div>
+</div>
+
+<div id="loader"><div class="ring"></div><div class="txt" id="loadtxt">正在加载地球与全球新闻…</div></div>
+
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="https://unpkg.com/globe.gl@2.34.0/dist/globe.gl.min.js"></script>
+<script>
+const ACTIONS_CN = {"公开发表声明":0,"发出呼吁":0,"表达合作意向":1,"会晤磋商":1,"外交合作":1,
+  "物质合作":1,"提供援助":1,"作出让步":1,"调查指控":0,"提出要求":0,"明确拒绝":0,"发出威胁":-1,
+  "抗议示威":-1,"武力姿态":-1,"降低关系":-1,"胁迫施压":-1,"发动袭击":-1,"武装战斗":-1,
+  "非常规暴力":-1,"爆发战争":-1,"其他事件":0};
+
+let world = null, EVENTS = [], current = null;
+
+function toneColor(e){
+  const a = ACTIONS_CN[e.action] ?? 0;
+  if (a < 0) return "#ff5c5c";   // 冲突/负面 -> 红
+  if (a > 0) return "#4cd88c";   // 合作/正面 -> 绿
+  return "#4da3ff";              // 中性 -> 蓝
+}
+
+function fmtTime(t){
+  if (!t || t.length < 12) return "";
+  return `${t.slice(0,4)}-${t.slice(4,6)}-${t.slice(6,8)} ${t.slice(8,10)}:${t.slice(10,12)} UTC`;
+}
+
+function initGlobe(){
+  world = Globe()(document.getElementById("globe"))
+    .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-night.jpg")
+    .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
+    .backgroundImageUrl("https://unpkg.com/three-globe/example/img/night-sky.png")
+    .backgroundColor("#04070f")
+    .showAtmosphere(true).atmosphereColor("#3a7bff").atmosphereAltitude(0.18)
+    .pointsData([])
+    .pointLat(d => d.lat).pointLng(d => d.lon)
+    .pointColor(d => toneColor(d))
+    .pointAltitude(d => 0.008 + Math.min(d.mentions, 60) * 0.0004)
+    .pointRadius(d => 0.22 + Math.min(d.mentions, 60) * 0.004)
+    .pointLabel(d => `<div style="max-width:280px"><b>${d.place}</b> · ${d.country}<br><span style="opacity:.7">${d.action}</span></div>`)
+    .onPointClick(d => flyTo(d, false))
+    .width(window.innerWidth).height(window.innerHeight);
+  window.addEventListener("resize", () => world.width(window.innerWidth).height(window.innerHeight));
+}
+
+/* ---------- 静态数据加载（无后端） ---------- */
+function loadEvents(){
+  // 加时间戳参数绕过 CDN 缓存，确保拿到最新一次 Actions 生成的数据
+  fetch("events.json?t=" + Date.now()).then(r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(d => {
+    EVENTS = d.events || [];
+    document.getElementById("status").innerHTML =
+      `<b>${EVENTS.length}</b> 条全球事件<br>更新: ${(d.updated||"").slice(0,16).replace("T"," ")} UTC`;
+    world.pointsData(EVENTS);
+    document.getElementById("loader").classList.add("hide");
+    setupDaily();
+    setTimeout(randomDrop, 600);
+  }).catch(err => {
+    document.getElementById("loadtxt").textContent = "数据加载失败，请刷新重试（" + err.message + "）";
+  });
+}
+
+function flyTo(e, isRandom){
+  current = e;
+  const color = toneColor(e);
+  world.pointOfView({ lat: e.lat, lng: e.lon, altitude: 1.2 }, isRandom ? 1600 : 900);
+  const panel = document.getElementById("panel");
+  document.getElementById("place").textContent = "📍 " + e.place;
+  document.getElementById("sub").textContent =
+    `坐标 ${e.lat.toFixed(2)}, ${e.lon.toFixed(2)} · ${e.country}`;
+  const a = ACTIONS_CN[e.action] ?? 0;
+  const cls = a < 0 ? "neg" : a > 0 ? "pos" : "";
+  document.getElementById("chips").innerHTML =
+    `<span class="chip ${cls}">${e.action}</span>` +
+    `<span class="chip ${e.tone < -3 ? "neg" : e.tone > 3 ? "pos" : ""}">报道基调 ${e.tone.toFixed(1)}</span>` +
+    `<span class="chip">${fmtTime(e.time)}</span>`;
+  const near = EVENTS.filter(x => {
+    const dLat = Math.abs(x.lat - e.lat), dLon = Math.abs(x.lon - e.lon);
+    return Math.max(dLat, dLon) < 6;
+  }).slice(0, 12);
+  const list = near.length ? near : [e];
+  document.getElementById("news").innerHTML = list.map(x => `
+    <a href="${x.url}" target="_blank" rel="noopener">
+      <div class="t">${x.title}</div>
+      <div class="m"><span class="dom">${x.domain}</span><span>${x.action}</span></div>
+    </a>`).join("");
+  panel.classList.add("show");
+  panel.scrollTop = 0;
+  translateNews(panel);
+}
+
+function randomDrop(){
+  if (!EVENTS.length) return;
+  const btn = document.getElementById("spin");
+  btn.disabled = true; btn.textContent = "🛰️ 定位中…";
+  const e = EVENTS[Math.floor(Math.random() * EVENTS.length)];
+  setTimeout(() => { flyTo(e, true); btn.disabled = false; btn.textContent = "🎲 再来一次"; }, 200);
+}
+document.getElementById("spin").addEventListener("click", randomDrop);
+
+/* ---------- 今日坐标（移到前端：北京时间日期为种子，确定性抽取） ---------- */
+// 字符串 -> 32 位种子
+function xmur3(str){
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++){
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = h << 13 | h >>> 19;
+  }
+  return function(){
+    h = Math.imul(h ^ h >>> 16, 2246822507);
+    h = Math.imul(h ^ h >>> 13, 3266489909);
+    return (h ^= h >>> 16) >>> 0;
+  };
+}
+// 种子 -> [0,1) 伪随机序列
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function beijingDate(){
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone:"Asia/Shanghai", year:"numeric", month:"2-digit", day:"2-digit"
+  }).formatToParts(new Date());
+  const g = t => parts.find(p => p.type === t).value;
+  return `${g("year")}-${g("month")}-${g("day")}`;
+}
+function setupDaily(){
+  if (!EVENTS.length) return;
+  const today = beijingDate();
+  const rand = mulberry32(xmur3(today)());
+  const pool = EVENTS.slice().sort((a,b) => b.mentions - a.mentions).slice(0, 800);
+  const event = pool[Math.floor(rand() * pool.length)];
+  if (!event) return;
+  const b = document.getElementById("dailyBtn");
+  b.style.display = "inline-block";
+  b.title = today + " · " + event.place;
+  b.onclick = () => flyTo(event, true);
+}
+
+/* ---------- 浏览器端中文翻译(带缓存) ---------- */
+const trCache = JSON.parse(localStorage.getItem("rgn_tr") || "{}");
+let trSaveTimer = null;
+function saveTr(){
+  clearTimeout(trSaveTimer);
+  trSaveTimer = setTimeout(() => {
+    try { localStorage.setItem("rgn_tr", JSON.stringify(trCache)); } catch(e) {}
+  }, 500);
+}
+async function translateOne(t){
+  if (trCache[t]) return trCache[t];
+  const res = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=" + encodeURIComponent(t));
+  if (!res.ok) throw new Error("tr fail");
+  const j = await res.json();
+  const zh = (j[0] || []).map(x => x[0]).join("");
+  trCache[t] = zh; saveTr();
+  return zh;
+}
+async function translateNews(container){
+  const nodes = [...container.querySelectorAll(".news .t")].slice(0, 10);
+  for (const node of nodes){
+    const en = node.textContent;
+    if (/[\u4e00-\u9fff]/.test(en)) continue;
+    try {
+      const zh = await translateOne(en);
+      if (zh && node.isConnected){
+        node.innerHTML = `<span style="color:#fff">${zh}</span><br><span style="font-size:11px;color:#7d93b3">${en}</span>`;
+      }
+    } catch(e) { break; }
+  }
+}
+
+initGlobe();
+loadEvents();
+</script>
+</body>
+</html>
